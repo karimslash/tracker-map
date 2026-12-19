@@ -1,0 +1,39 @@
+name: sync-from-source
+
+# Backstop for the page published here. The source of truth is
+# internal/ingest/web/index.html in karimslash/tracker-platform; the publish job there pushes
+# on every change. If that push ever fails or its token expires, this job pulls the same file
+# from the public mirror and commits it, so the page he opens cannot drift for long. It needs
+# no secret: the mirror is public.
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the page from the source repository
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            "https://raw.githubusercontent.com/karimslash/tracker-platform-staging/main/internal/ingest/web/index.html" \
+            -o index.html.new
+          if diff -q index.html index.html.new >/dev/null; then
+            echo "Already in sync with the source repository."
+            rm -f index.html.new
+            exit 0
+          fi
+          mv index.html.new index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "sync page from tracker-platform-staging"
+          git push
